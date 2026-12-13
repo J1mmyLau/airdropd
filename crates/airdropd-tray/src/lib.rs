@@ -918,12 +918,10 @@ pub struct InstanceLock {
 }
 
 pub fn tray_lock_path() -> PathBuf {
-    if let Some(runtime) = std::env::var_os("XDG_RUNTIME_DIR") {
-        let dir = PathBuf::from(runtime);
-        if dir.is_dir() {
-            return dir.join("airdropd-tray.lock");
-        }
-    }
+    // Anchor the kernel flock in state_dir() rather than XDG_RUNTIME_DIR:
+    // nested/headless compositor test harnesses often override XDG_RUNTIME_DIR
+    // to a temp folder while still sharing the user's live session D-Bus,
+    // which would otherwise bypass the lock and duplicate the tray icon.
     state_dir().join("tray.lock")
 }
 
@@ -1249,5 +1247,10 @@ mod tests {
         assert!(third.is_some(), "lock must be acquirable again after drop");
         drop(third);
         let _ = fs::remove_file(&lock_path);
+    }
+
+    #[test]
+    fn tray_lock_path_is_anchored_in_state_dir() {
+        assert_eq!(tray_lock_path(), state_dir().join("tray.lock"));
     }
 }
